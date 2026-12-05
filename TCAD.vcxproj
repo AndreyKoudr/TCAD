@@ -128,19 +128,26 @@
   <ItemGroup>
     <ClCompile Include="export.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MarchingCubes.cpp" />
     <ClCompile Include="memory.cpp" />
     <ClCompile Include="obackground.cpp" />
+    <ClCompile Include="OOctree.cpp" />
     <ClCompile Include="strings.cpp" />
     <ClCompile Include="tbasesurface.cpp" />
     <ClCompile Include="tmisc.cpp" />
     <ClCompile Include="ttriangles.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Conforming3D.h" />
     <ClInclude Include="export.h" />
     <ClInclude Include="FFD.h" />
     <ClInclude Include="import.h" />
+    <ClInclude Include="MarchingCubes.h" />
     <ClInclude Include="memory.h" />
     <ClInclude Include="obackground.h" />
+    <ClInclude Include="OCell.h" />
+    <ClInclude Include="ONode.h" />
+    <ClInclude Include="OOctree.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="strings.h" />
     <ClInclude Include="tbasecurve.h" />

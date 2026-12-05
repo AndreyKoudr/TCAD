@@ -28,6 +28,24 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "obackground.h"
 
+/**
+  Cell node numeration :
+                           7-------18--------6 
+                          /|                /|    
+                        19 |     25       17 |     
+                        /  |              /  |          
+                       4--------16-------5   14   
+       K               |  15      23     |   |     
+                       |   |             | 22|    
+       |    J          |24 |    21       |   |
+       |              12   3------10----13---2 
+       |  /            |  /              |  / 
+       | /             | 11      20      | 9
+       |/              |/                |/
+       *------ I       0--------8--------1
+                                          
+*/
+
 /** Offsets from the centre. */
 const std::array<IPosition,27> cellCentreOffsets = {
   IPosition(-1,-1,-1),
