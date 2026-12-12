@@ -348,6 +348,43 @@ public:
     by removing tris with duplicate nodes. */
   bool buildConnectivityArray(const T tolerance, std::vector<LINT> *preplacement = nullptr, bool fixsliver = true);
 
+  /** Build connectivity array (with unique corners) by exclusion of duplicate coords 
+    and renumbering node indices (corners) and reshuffe and cutting array of node data. */
+  template <typename TI> bool buildConnectivityArray(const T tolerance, std::vector<TI>& coorddata)
+  {
+    if (numFaces() == 0)
+      return false;
+
+    assert(coords.size() > 0);
+    assert(corners.size() > 0);
+    assert(coorddata.size() == coords.size());
+                              // make two passes
+    for (int j = 0; j < 2; j++)
+    {
+                              // exclude duplicate nodes
+      std::vector<LINT> replacement;
+      if (!removeDupNodes(coords,replacement,tolerance))
+        return false;
+                              // renumber all indices
+      for (size_t i = 0; i < corners.size(); i++)
+      {
+        corners[i] = replacement[corners[i]];
+      }
+
+      // this is very important, do not remove
+      auto coorddata1 = coorddata;
+
+      for (size_t i = 0; i < replacement.size(); i++)
+      {
+        coorddata[replacement[i]] = coorddata1[i];
+      }
+    }
+
+    coorddata.resize(coords.size());
+
+    return true;
+  }
+
   /** Node duplicates excluded? */
   bool duplicatesExcluded()
   {
@@ -378,11 +415,17 @@ public:
   bool segIntersect(const TPoint<T> &point0, const TPoint<T> &point1, const int tri,
     T &U, TPoint<T> &intersection, const T tolerance, const T parmtolerance = PARM_TOLERANCE);
 
-  /** Get tri normal. */
+  /** Get tri normal normalised. */
   TPoint<T> faceNormal(LINT faceNo) const;
 
   /** Get tri centre. */
   TPoint<T> faceCentre(LINT faceNo, T *R = nullptr) const;
+
+  /** Flip face normal. */
+  void flipNormal(LINT faceNo);
+
+  /** Flip all normals. */
+  void flipNormals();
 
   /** Get tri area. */
   T faceArea(LINT faceNo) const;
@@ -400,7 +443,10 @@ public:
   T faceMinSize(LINT faceNo) const;
 
   /** Get tri corners. */
-  std::array<TPoint<T>,3> threeCorners(LINT faceNo) const;
+  inline std::array<TPoint<T>,3> threeCorners(LINT faceNo) const;
+
+  /** Get tri corners. */
+  inline std::array<int,3> threeCornerNumbers(LINT faceNo) const;
 
   /** Get face min/max. */
   void faceMinMax(LINT faceNo, TPoint<T> &min, TPoint<T> &max) const;
@@ -607,6 +653,11 @@ public:
     if tri normal * ray are co-directed. */
   int segIntersectAll(const TPoint<T> &point0, const TPoint<T> &point1, 
     T &U, TPoint<T> &intersection, TPoint<T> &normal, bool &backfaced, const T parmtolerance = PARM_TOLERANCE);
+
+  /** Refine triangles into subtriangles using ear-clipping tessellation. 
+    Every side divided into fraction-long segments (approximately). */
+  void refine(const T fraction, TTriangles &newtris,
+    T parmtolerance = PARM_TOLERANCE);
 
 private:
 
@@ -1533,6 +1584,16 @@ template <class T> TPoint<T> TTriangles<T>::faceNormal(LINT faceNo) const
   return n;
 }
 
+template <class T> void TTriangles<T>::flipNormal(LINT faceNo)
+{
+  LINT i0 = corners[faceNo * 3];
+//  LINT i1 = corners[faceNo * 3 + 1];
+  LINT i2 = corners[faceNo * 3 + 2];
+
+  corners[faceNo * 3 + 2] = i0;
+  corners[faceNo * 3] = i2;
+}
+
 template <class T> TPoint<T> TTriangles<T>::faceCentre(LINT faceNo, T *R) const
 {
   LINT i0 = corners[faceNo * 3];
@@ -1572,6 +1633,14 @@ template <class T> std::array<TPoint<T>,3> TTriangles<T>::threeCorners(LINT face
   return std::array<TPoint<T>,3>({coords[i0],coords[i1],coords[i2]});
 }
 
+template <class T> std::array<int,3> TTriangles<T>::threeCornerNumbers(LINT faceNo) const
+{
+  LINT i0 = corners[faceNo * 3];
+  LINT i1 = corners[faceNo * 3 + 1];
+  LINT i2 = corners[faceNo * 3 + 2];
+  return std::array<int,3>({int(i0),int(i1),int(i2)});
+}
+
 template <class T> void TTriangles<T>::faceMinMax(LINT faceNo, TPoint<T> &min, TPoint<T> &max) const
 {
   std::array<TPoint<T>,3> corners = threeCorners(faceNo);
@@ -1598,6 +1667,14 @@ template <class T> void TTriangles<T>::makeFaceBoxes(std::vector<std::array<TPoi
     faceBox(i,box);
 
     boxes.push_back(box);
+  }
+}
+
+template <class T> void TTriangles<T>::flipNormals()
+{
+  for (int i = 0; i < numFaces(); i++)
+  {
+    flipNormal(i);
   }
 }
 
@@ -1684,6 +1761,7 @@ template <class T> bool TTriangles<T>::generatePoints(int pointsPerTri, bool exc
   return true;
 }
 
+/** Make points on triangle surface with step ~fraction. */ 
 template <class T> void refineTriangle(const TPoint<T> corner0, 
   const TPoint<T> corner1, const TPoint<T> corner2, 
   const T fraction, std::vector<TPoint<T>> &points)
@@ -1744,6 +1822,73 @@ template <class T> void refineTriangle(const TPoint<T> corner0,
       TPoint<T> v = v0 + (v1 - v0) * V;
       points.push_back(v);
     }
+  }
+}
+
+/** Refine triangle into subtriangles using ear-clipping tessellation. 
+  Every side divided into fraction-long segments (approximately). */
+template <class T> void refineTriangle(const TPoint<T> corner0, 
+  const TPoint<T> corner1, const TPoint<T> corner2, 
+  const T fraction, std::vector<std::array<TPoint<T>,3>> &subtris,
+  T parmtolerance = PARM_TOLERANCE)
+{
+  // always clear
+  subtris.clear();
+
+  // for every corner, two other corners
+  static int sides[3][2] = {{1,2},{2,0},{0,1}};
+
+  // barycentric coords of nodes (U,V only)
+  static TPoint<T> corneruvs[3] = {TPoint<T>(1,0),TPoint<T>(0,1),TPoint<T>(0,0)};
+
+  // corners
+  TPoint<T> corners[3] = {corner0, corner1, corner2};
+
+  // border of U,V points
+  std::vector<TPoint<T>> border;
+  for (int i = 0; i < 3; i++)
+  {
+    int node0 = sides[i][0];
+    int node1 = sides[i][1];
+    TPoint<T> c0 = corners[node0];
+    TPoint<T> c1 = corners[node1];
+    TPoint<T> dc = c1 - c0;
+    TPoint<T> uv0 = corneruvs[node0];
+    TPoint<T> uv1 = corneruvs[node1];
+    TPoint<T> duv = uv1 - uv0;
+
+    // divide side by numdivs
+    T sidelen = !dc;
+    int numdivs = int(sidelen / fraction);
+    LIMIT_MIN(numdivs,1);
+
+    // do not take the last side point
+    for (int j = 0; j < numdivs; j++)
+    {
+      TPoint<T> p = uv0 + duv * (T(j) / T(numdivs));
+      border.push_back(p);
+    }
+  }
+
+  // make UV-subtriangles
+  std::vector<std::array<TPoint<T>,3>> UVtris;
+
+  // border ready, tesselate
+  if (triangulate(border,UVtris,-1.0,0.1,parmtolerance))
+  {
+    for (auto &t : UVtris)
+    {
+      // three corners
+      std::array<TPoint<T>,3> subcorners;
+      subcorners[0] = corners[0] * t[0].X + corners[1] * t[0].Y + corners[2] * (1.0 - t[0].X - t[0].Y); 
+      subcorners[1] = corners[0] * t[1].X + corners[1] * t[1].Y + corners[2] * (1.0 - t[1].X - t[1].Y); 
+      subcorners[2] = corners[0] * t[2].X + corners[1] * t[2].Y + corners[2] * (1.0 - t[2].X - t[2].Y); 
+      
+      subtris.push_back(subcorners);
+    }
+  } else
+  {
+    subtris = {{corner0, corner1, corner2}};
   }
 }
 
@@ -2472,6 +2617,31 @@ template <class T> void TTriangles<T>::fillCells(OBackground<T> &cells, std::vec
 
   for (LINT i = 0; i < nfaces; i++)
   {
+#if 0
+    // cell and 3x3x3 neighbours
+    TPoint<T> centre = faceCentre(i);
+    LINT index = cells.findCell(centre);
+    assert(index >= 0);
+    IPosition pos = cells.backCellIndexToPosition(index);
+
+    // 26 neighbours
+    std::vector<IPosition> centres;
+    cells.getAllSameSizeNeighbours(pos,centres);
+
+    // register central cell
+    int ind = (int) cells.positionToBackCellIndex(pos);
+    celltristemp[ind].insert(i);
+
+    for (auto p : centres)
+    {
+      int ind = (int) cells.positionToBackCellIndex(p);
+      celltristemp[ind].insert(i);
+    }
+#else
+    // no looks like it is ok if any of background cell size is greater
+    // then max triangle length; looks like all is fine, together with calculating
+    // numbers of background cells in prepareCells()
+    // not correct? 
     // important, do not remove
     std::array<TPoint<T>,8> box;
     faceBox(i,box);
@@ -2483,6 +2653,7 @@ template <class T> void TTriangles<T>::fillCells(OBackground<T> &cells, std::vec
 
       celltristemp[index].insert(i);
     }
+#endif
   }
 
   // convert sets into vectors to divide for threading
@@ -4299,7 +4470,8 @@ template <class T> bool triangulate(std::vector<TPoint<T>> &loop, std::vector<st
   T edgelen = -1.0, T sliverAR = 0.1, T tolerance = PARM_TOLERANCE)
 {
   // nothing to do
-  if (loop.size() < 3) return false;
+  if (loop.size() < 3) 
+    return false;
 
   if (edgelen <= 0.0)
   {
@@ -4575,6 +4747,23 @@ template <class T> int TTriangles<T>::segIntersectAll(const TPoint<T> &point0, c
   }
 
   return -1;
+}
+
+template <class T> void TTriangles<T>::refine(const T fraction, TTriangles &newtris,
+  T parmtolerance)
+{
+  for (LINT i = 0; i < numFaces(); i++)
+  {
+    auto corners = threeCorners(i);
+
+    std::vector<std::array<TPoint<T>,3>> subtris;
+    refineTriangle(corners[0],corners[1],corners[2],fraction,subtris,parmtolerance);
+
+    for (auto &t : subtris)
+    {
+      newtris.addTri(t[0],t[1],t[2],0.0);
+    }
+  }
 }
 
 }

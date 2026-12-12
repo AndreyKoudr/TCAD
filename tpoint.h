@@ -40,6 +40,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <type_traits>
 #include "tbasics.h"
 #include "memory.h"
 #include "strings.h"
@@ -207,9 +208,19 @@ public:
     return ((*this * v2) >= 0);
   }
                               // operator == - two vectors equal?
-  bool operator==(TPoint v2) const
+  bool operator==(const TPoint &v2) const
+ // bool operator==(TPoint v2) const
   {
-    return (!(*this - v2) < tolerance_);
+    if constexpr (std::is_same_v<T,float>) 
+    {
+      return (!(*this - v2) < tolerance_);
+    } else if constexpr (std::is_same_v<T,double>) 
+    {
+      return (!(*this - v2) < tolerance_);
+    } else
+    {
+      return (X == v2.X && Y == v2.Y && Z == v2.Z);
+    }
   }
                               // operator - (change direction)
   TPoint operator-() {

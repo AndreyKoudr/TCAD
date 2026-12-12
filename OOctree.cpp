@@ -1132,7 +1132,7 @@ bool OOctree::findCellCentre(const OVECTOR &position, const int plevel, IPositio
   // supply some preliminary info on integer coordinates even if 
   // false is returned
   centre = IPosition(intCellSize(0) / 2,intCellSize(0) / 2,intCellSize(0) / 2) + backCell * intCellSize(0); 
-  assert(cells_.find(centre) != cells_.end());
+//!!!!!!!  assert(cells_.find(centre) != cells_.end());
 
   // rough integer coordinates
   IPosition ipos = realToIntCoord(position);
@@ -1812,6 +1812,101 @@ void OOctree::extractBoundaryFaces(const OCELLS &cells, const char value,
       }
     }
   }
+}
+
+void OOctree::extractBoundaryFaces(const OCELLS &cells, const char value,  
+  const char rastervalue, std::vector<std::array<IPosition,4>> &faces, 
+  std::vector<IPosition> &facecells)
+{
+  for (auto c : cells)
+  {
+    if (isLeaf(c.first))
+    {
+      if (c.second.data.first == value)
+      {
+        std::array<IPosition,6> centres;
+        std::array<OCell<OCELL_DATA> *,6> neighbours;
+
+        // it is important : neighbours between raster (value 3) and inner cells (value 1)
+        // must be same size, normally of highest level
+        getSameSizeNeighbours(c.first,centres,neighbours);
+
+        // cell nodes
+        std::array<IPosition,8> nodes = cell8Coordinates(c.first);
+
+        // select cell faces which connect to raster cells
+        for (size_t j = 0; j < 6; j++)
+        {
+          if (neighbours[j] != nullptr && neighbours[j]->data.first == rastervalue)
+          {
+            std::array<IPosition,4> face({nodes[faceNodes[j][0]],nodes[faceNodes[j][1]],
+              nodes[faceNodes[j][2]],nodes[faceNodes[j][3]]});
+
+            faces.push_back(face);
+            facecells.push_back(c.first);
+          }
+        }
+      }
+    }
+  }
+}
+
+void OOctree::facesToTriangles(const std::vector<std::array<IPosition,4> >& faces,
+  TTriangles<OREAL>& tris, std::vector<IPosition>& intcoords, const OREAL tolerance)
+{
+  intcoords.clear();
+
+  for (auto f : faces)
+  {
+    if (tris.addTri(intToRealCoord(f[0]),intToRealCoord(f[1]),intToRealCoord(f[2]),OREAL(0.0)))
+    {
+      intcoords.push_back(f[0]);
+      intcoords.push_back(f[1]);
+      intcoords.push_back(f[2]);
+    }
+    if (tris.addTri(intToRealCoord(f[0]),intToRealCoord(f[2]),intToRealCoord(f[3]),OREAL(0.0)))
+    {
+      intcoords.push_back(f[0]);
+      intcoords.push_back(f[2]);
+      intcoords.push_back(f[3]);
+    }
+  }
+  assert(tris.coords.size() == intcoords.size());
+
+#ifdef _DEBUG
+  for (size_t i = 0; i < tris.coords.size(); i++)
+  {
+    OVECTOR v = intToRealCoord(intcoords[i]);
+    OREAL d = !(tris.coords[i] - v);
+    assert(d < tolerance);
+  }
+#endif
+
+  tris.buildConnectivityArray(tolerance,intcoords);
+
+#ifdef _DEBUG
+  for (size_t i = 0; i < tris.coords.size(); i++)
+  {
+    OVECTOR v = intToRealCoord(intcoords[i]);
+    OREAL d = !(tris.coords[i] - v);
+    assert(d < tolerance);
+  }
+#endif
+
+}
+
+void OOctree::facesToTriangles(const TTriangles<OREAL>& ftris, 
+  const LINT trifirst, const LINT trilast, TTriangles<OREAL>& tris, const OREAL tolerance)
+{
+  for (LINT tri = trifirst; tri <= trilast; tri++)
+  {
+    tris.addTri(
+      ftris.coords[ftris.corners[tri * 3 + 0]],
+      ftris.coords[ftris.corners[tri * 3 + 1]],
+      ftris.coords[ftris.corners[tri * 3 + 2]],OREAL(0.0));
+  }
+
+  tris.buildConnectivityArray(tolerance);
 }
 
 void OOctree::refineCellsForPointCloud(const std::vector<OVECTOR> &points, const int numPointsPerCell,

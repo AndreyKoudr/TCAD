@@ -94,6 +94,44 @@ a cell has children or not (is a leaf). DE-refinement may not be successful as w
 balanced condition.
 */
 
+// Use hash, not map for integer XYZ coordinates, for 1.6 million cells the map is faster
+#define USE_HASH
+
+#ifdef USE_HASH
+
+#include <cstdint>
+#include <unordered_map>
+
+struct IPosHash 
+{
+  // Enables heterogeneous lookup in C++20
+  using is_transparent = void;
+
+  size_t operator()(const IPosition& c) const noexcept 
+  {
+    // 1. Cast to unsigned 64-bit to avoid signed overflow UB
+    std::uint64_t ux = static_cast<std::uint64_t>(c.X);
+    std::uint64_t uy = static_cast<std::uint64_t>(c.Y);
+    std::uint64_t uz = static_cast<std::uint64_t>(c.Z);
+
+    // 2. Break spatial symmetry with 64-bit odd primes
+    std::uint64_t h = ux * 0x9E3779B97F4A7C15ULL;
+    h ^= uy * 0xBF58476D1CE4E5B9ULL;
+    h ^= uz * 0x94D049BB133111EBULL;
+
+    // 3. Final SplitMix64 avalanche mix (ensures low bits are randomized)
+    h ^= h >> 30;
+    h *= 0xBF58476D1CE4E5B9ULL;
+    h ^= h >> 27;
+    h *= 0x94D049BB133111EBULL;
+    h ^= h >> 31;
+
+    return static_cast<std::size_t>(h);
+  }
+};
+
+#endif
+
 // Better to sort by Z first
 #if 1
 
@@ -196,13 +234,22 @@ bool IPosComp(const IPosition& lhs, const IPosition& rhs);
   IMPORTANT. If to change std::map to the Google btree map (cpp-btree-1.0.1), any map would take
   TWICE less memory with the same speed.
 */
-#define OCELLS std::map<IPosition,OCell<OCELL_DATA>,IPosCompare>
-#define ONODES std::map<IPosition,ONode<ONODE_DATA>,IPosCompare>
 
-/** Temp data : list of indexes on integer coordinate. */
-#define OPOSITIONS std::set<IPosition,IPosCompare>
-#define OPOINTS std::map<IPosition,std::set<LINT>,IPosCompare>
+#ifdef USE_HASH
+  #define OCELLS std::unordered_map<IPosition,OCell<OCELL_DATA>,IPosHash>
+  #define ONODES std::unordered_map<IPosition,ONode<ONODE_DATA>,IPosHash>
 
+  /** Temp data : list of indexes on integer coordinate. */
+  #define OPOSITIONS std::set<IPosition,IPosCompare>
+  #define OPOINTS std::unordered_map<IPosition,std::set<LINT>,IPosHash>
+#else
+  #define OCELLS std::map<IPosition,OCell<OCELL_DATA>,IPosCompare>
+  #define ONODES std::map<IPosition,ONode<ONODE_DATA>,IPosCompare>
+
+  /** Temp data : list of indexes on integer coordinate. */
+  #define OPOSITIONS std::set<IPosition,IPosCompare>
+  #define OPOINTS std::map<IPosition,std::set<LINT>,IPosCompare>
+#endif
 
 class OOctree : public OBackground<OREAL> {
 public:
@@ -305,6 +352,20 @@ public:
     std::vector<std::array<IPosition,4>> &faces, std::vector<IPosition> &facecells, 
     std::vector<LINT> &tris, std::map<IPosition,std::set<LINT>,IPosCompare>& postotri);
 
+  /** ... simplified version. */
+  void extractBoundaryFaces(const OCELLS &cells, const char value,  
+    const char rastervalue, std::vector<std::array<IPosition,4>> &faces, 
+    std::vector<IPosition> &facecells);
+
+  /** Convert faces to real-coord tris, exclude node duplicates. Coordinates are taken from
+    global coordinate array for the whole part. */
+  void facesToTriangles(const std::vector<std::array<IPosition,4> >& faces,
+    TTriangles<OREAL>& tris, std::vector<IPosition>& intCoords, const OREAL tolerance);
+
+  /** Convert faces (doubles of tris) from global triangle list to real-coord tris, 
+    exclude node duplicates. */
+  void facesToTriangles(const TTriangles<OREAL>& ftris, 
+    const LINT trifirst, const LINT facelast, TTriangles<OREAL>& tris, const OREAL tolerance);
 
   //===== Children/parents =====================================================
 
