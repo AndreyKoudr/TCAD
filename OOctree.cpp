@@ -1132,7 +1132,7 @@ bool OOctree::findCellCentre(const OVECTOR &position, const int plevel, IPositio
   // supply some preliminary info on integer coordinates even if 
   // false is returned
   centre = IPosition(intCellSize(0) / 2,intCellSize(0) / 2,intCellSize(0) / 2) + backCell * intCellSize(0); 
-//!!!!!!!  assert(cells_.find(centre) != cells_.end());
+  assert(cells_.find(centre) != cells_.end());
 
   // rough integer coordinates
   IPosition ipos = realToIntCoord(position);
