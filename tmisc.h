@@ -2001,4 +2001,119 @@ template <class T> void buildOrthonormalBasis(const TPoint<T>& n, TPoint<T>& t1,
   t2.Z = -n.Y;
 }
 
+/** Helper: Closest point on triangle (a, b, c) to point p. Written by : Google search AI. 
+  Maybe faster than TTriangles<T>::closestPoint(). */
+template <typename T> TPoint<T> closestPointOnTriangle(const TPoint<T>& p, const TPoint<T>& a, 
+  const TPoint<T>& b, const TPoint<T>& c) 
+{
+  TPoint<T> ab = b - a, ac = c - a, ap = p - a;
+  T d1 = ab * ap, d2 = ac * ap;
+  if (d1 <= 0.0 && d2 <= 0.0) 
+    return a; // Barycentric (1,0,0)
+
+  TPoint<T> bp = p - b;
+  T d3 = ab * bp, d4 = ac * bp;
+  if (d3 >= 0.0 && d4 <= d3) 
+    return b; // Barycentric (0,1,0)
+
+  T vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) 
+  {
+    T v = d1 / (d1 - d3);
+    return a + ab * v; // Barycentric (1-v,v,0)
+  }
+
+  TPoint<T> cp = p - c;
+  T d5 = ab * cp, d6 = ac * cp;
+  if (d6 >= 0.0 && d5 <= d6) 
+    return c; // Barycentric (0,0,1)
+
+  T vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+    T w = d2 / (d2 - d6);
+    return a + ac * w; // Barycentric (1-w,0,w)
+  }
+
+  T va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+    T w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    return b + (c - b) * w; // Barycentric (0,1-w,w)
+  }
+
+  T denom = 1.0 / (va + vb + vc);
+  T v = vb * denom;
+  T w = vc * denom;
+  return a + ab * v + ac * w; // Inside face region
+}
+
+/** Exact Voronoi-region closest point on triangle (a, b, c) to point p.
+  Outputs feature_type: 0 = interior face, 1 = edge (0:ab, 1:bc, 2:ca), 
+  2 = vertex (0:a, 1:b, 2:c). Written by : Google search AI. */
+template <typename T> TPoint<T> closestPointOnTriangle(const TPoint<T>& p, 
+  const TPoint<T>& a, const TPoint<T>& b, const TPoint<T>& c,
+  int& feature_type, int& feature_idx) 
+{
+  const TPoint<T> ab = b - a;
+  const TPoint<T> ac = c - a;
+  const TPoint<T> ap = p - a;
+
+  const T d1 = ab * ap;
+  const T d2 = ac * ap;
+  if (d1 <= 0.0 && d2 <= 0.0) 
+  {
+    feature_type = 2; feature_idx = 0; // Vertex A
+    return a;
+  }
+
+  const TPoint<T> bp = p - b;
+  const T d3 = ab * bp;
+  const T d4 = ac * bp;
+  if (d3 >= 0.0 && d4 <= d3) 
+  {
+    feature_type = 2; feature_idx = 1; // Vertex B
+    return b;
+  }
+
+  const T vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) 
+  {
+    const T v = d1 / (d1 - d3);
+    feature_type = 1; feature_idx = 0; // Edge AB (0)
+    return a + ab * v;
+  }
+
+  const TPoint<T> cp = p - c;
+  const T d5 = ab * cp;
+  const T d6 = ac * cp;
+  if (d6 >= 0.0 && d5 <= d6) 
+  {
+    feature_type = 2; feature_idx = 2; // Vertex C
+    return c;
+  }
+
+  const T vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) 
+  {
+    const T w = d2 / (d2 - d6);
+    feature_type = 1; feature_idx = 2; // Edge CA (2)
+    return a + ac * w;
+  }
+
+  const T va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) 
+  {
+    const T w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    feature_type = 1; feature_idx = 1; // Edge BC (1)
+    return b + (c - b) * w;
+  }
+
+  // Interior of face
+  const T denom = 1.0 / (va + vb + vc);
+  const T v = vb * denom;
+  const T w = vc * denom;
+  feature_type = 0; feature_idx = 0;
+  return a + ab * v + ac * w;
+}
+
+
 }

@@ -710,10 +710,37 @@ void OOctree::getAllSameSizeNeighbours(const IPosition& ocentre, std::vector<IPo
     {
       for (int k = -1; k <= +1; k++)
       {
-        if (i == 0 && j == 0 && k == 0)
+        if (i == 0 && j == 0 && k == 0) // && correct!!!
           continue;
 
         IPosition c = ocentre + IPosition(i,j,k) * size;
+
+        OCELLS::iterator iter = cells_.find(c);
+        if (iter != cells_.end())
+        {
+          centres.push_back(c);
+        }
+      }
+    }
+  }
+}
+
+void OOctree::getNodeCells(const IPosition& node, int celllevel, std::vector<IPosition>& centres)
+{
+  centres.clear();
+
+  LINT size = intCellSize(celllevel) / 2;
+
+  for (int i = -1; i <= +1; i++)
+  {
+    for (int j = -1; j <= +1; j++)
+    {
+      for (int k = -1; k <= +1; k++)
+      {
+        if (i == 0 || j == 0 || k == 0) // || !!!
+          continue;
+
+        IPosition c = node + IPosition(i,j,k) * size;
 
         OCELLS::iterator iter = cells_.find(c);
         if (iter != cells_.end())
@@ -837,6 +864,27 @@ void OOctree::getFaceChildNeiCentres(const IPosition& ocentre, const int level,
     }
   }
 }
+
+//void OOctree::getCandidateTris(const IPosition& ocentre, const OCell<OCELL_DATA> &cell,
+//  std::vector<uint32_t> &list)
+//{
+//  std::set<uint32_t> slist;
+//
+//  std::vector<IPosition> centres;
+//  getAllSameSizeNeighbours(ocentre,centres);
+//
+//  if (cell.data.second >= 0)
+//    slist.insert(uint32_t(cell.data.second));
+//
+//  for (auto c : centres)
+//  {
+//    OCell<OCELL_DATA> &ncell = cells_[c];
+//    if (ncell.data.second >= 0)
+//      slist.insert(uint32_t(ncell.data.second));
+//  }
+//
+//  list.assign(slist.begin(),slist.end());
+//}
 
 bool OOctree::getSmallerNeighbours(const IPosition& ocentre, 
   std::array<std::array<IPosition,4>,6> &centres, std::array<std::array<OCell<OCELL_DATA> *,4>,6> &cells)
@@ -2166,7 +2214,7 @@ void OOctree::classifyCells(const OCELLS &rastercells)
   }
 }
 
-void OOctree::addDistanceFields(const std::vector<OVECTOR> &points, const OPOINTS &pointsInCells)
+void OOctree::addDistanceFieldsFromPoints(const std::vector<OVECTOR> &points, const OPOINTS &pointsInCells)
 {
   // fill all nodes data with unknown value
   for (auto &node : nodes_)
@@ -2369,7 +2417,7 @@ int gsggsgs = 0;
 #endif
 }
 
-void OOctree::calcSignedDistance()
+void OOctree::calcSignedDistance(int inIndex, int outIndex, int rasterIndex)
 {
   // get list of outside nodes
   std::set<IPosition,IPosCompare> nodeOutside;
@@ -2381,7 +2429,7 @@ void OOctree::calcSignedDistance()
     // this is a cell, get its corners (nodes)
     std::array<IPosition,8> icoord = cell8Coordinates(centre);
 
-    if (cell.second.data.first == 1)
+    if (cell.second.data.first == outIndex)
     {
       for (auto i : icoord)
       {
@@ -2396,7 +2444,7 @@ void OOctree::calcSignedDistance()
   {
     IPosition centre = cell.first;
 
-    if (isLeaf(centre) && cell.second.data.first == 3) //???
+    if (isLeaf(centre) && cell.second.data.first == rasterIndex)
     {
       // this is a cell, get its corners (nodes)
       std::array<IPosition,8> icoord = cell8Coordinates(centre);
@@ -2868,6 +2916,116 @@ bool OOctree::cellsToTriangles(const OCELLS &cells, const char value, TTriangles
       }
     }
   }
+
+  return true;
+}
+
+void OOctree::extractCells(const char value, OCELLS &cells)
+{
+  cells.clear();
+
+  for (auto c : cells_)
+  {
+    if (isLeaf(c.first))
+    {
+      if (c.second.data.first == value)
+      {
+        cells.insert(c);
+      }
+    }
+  }
+}
+
+void OOctree::extractCellNodes(const OCELLS &cells, ONODES &nodes)
+{
+  nodes.clear();
+
+  for (auto c : cells)
+  {
+    std::array<IPosition,8> nodes8 = cell8Coordinates(c.first);
+    for (auto &n : nodes8)
+    {
+      auto node = nodes_.find(n);
+      if (node != nodes_.end())
+      {
+        nodes.insert(*node);
+      }
+    }
+  }
+}
+
+bool OOctree::cellsToTriangles(const OCELLS &cells, const char value, TTriangles<OREAL>& tris, 
+  std::vector<IPosition>& cellcoords, std::vector<IPosition>& intcoords, const OREAL tolerance)
+{
+  intcoords.clear();
+
+  for (auto c : cells)
+  {
+    if (isLeaf(c.first) && c.second.data.first == value)
+    {
+      cellcoords.push_back(c.first);
+
+      std::array<OVECTOR,8> coords = cell8RealCoordinates(c.first);
+      std::array<IPosition,8> icoords = cell8Coordinates(c.first);
+
+      for (auto t : faceTris)
+      {
+        tris.addTri(coords[t[0]],coords[t[1]],coords[t[2]],OREAL(0.0));
+
+        intcoords.push_back(icoords[t[0]]);
+        intcoords.push_back(icoords[t[1]]);
+        intcoords.push_back(icoords[t[2]]);
+      }
+    }
+  }
+
+  tris.buildConnectivityArray(tolerance,intcoords);
+
+#ifdef _DEBUG
+  for (size_t i = 0; i < tris.coords.size(); i++)
+  {
+    OVECTOR v = intToRealCoord(intcoords[i]);
+    OREAL d = !(tris.coords[i] - v);
+    assert(d < tolerance);
+  }
+#endif
+
+  return true;
+}
+
+bool OOctree::cellsToTriangles(const OCELLS &cells, const int plevel, const char value, TTriangles<OREAL>& tris, 
+  std::vector<IPosition>& intcoords, const OREAL tolerance)
+{
+  intcoords.clear();
+
+  for (auto c : cells)
+  {
+    if (level(c.first) == plevel && isLeaf(c.first) && c.second.data.first == value)
+    {
+      std::array<OVECTOR,8> coords = cell8RealCoordinates(c.first);
+      std::array<IPosition,8> icoords = cell8Coordinates(c.first);
+
+      for (auto t : faceTris)
+      {
+        tris.addTri(coords[t[0]],coords[t[1]],coords[t[2]],OREAL(0.0));
+
+        intcoords.push_back(icoords[t[0]]);
+        intcoords.push_back(icoords[t[1]]);
+        intcoords.push_back(icoords[t[2]]);
+      }
+    }
+  }
+
+  tris.buildConnectivityArray(tolerance,intcoords);
+
+#ifdef _DEBUG
+  for (size_t i = 0; i < tris.coords.size(); i++)
+  {
+    OVECTOR v = intToRealCoord(intcoords[i]);
+    OREAL d = !(tris.coords[i] - v);
+    assert(d < tolerance);
+  }
+#endif
 
   return true;
 }

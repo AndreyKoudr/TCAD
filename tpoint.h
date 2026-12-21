@@ -39,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 *******************************************************************************/
 
 #pragma once
+#pragma warning(disable : 4984)
 
 #include <type_traits>
 #include "tbasics.h"

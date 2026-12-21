@@ -400,6 +400,10 @@ public:
   /** Get triangles around every corner. */
   void getCornerTris(std::vector<std::vector<LINT>> &cornerTris);
 
+  /** Get average corner normals (normalised). The function generates and contains 
+    inside big cornerTris which are discarded after use. */
+  void getCornerNormals(std::vector<TPoint<T>> &normals);
+
   /** Find neighbour tris in specified number of layers 
     around tris already in triNumbers list (must not be empty). */
   void getTriNeighbours(const int numLayersAround, 
@@ -529,12 +533,14 @@ public:
   /** Transform all triangles. */
   void makeTransform(TTransform<T> &transform);
 
-  /** Get closest point on triangle. */
+  /** Get closest point on triangle. NOT WORKING, FIXED, always returns CLOSEST_UNKNOWN, 
+    it uses closestPointOnTriangle() instead. */
   enum {
     CLOSEST_EDGE01, // closest point is on edge 01
     CLOSEST_EDGE12, // ..12
     CLOSEST_EDGE20, // ..20
-    CLOSEST_INSIDE  // inside triangle
+    CLOSEST_INSIDE, // inside triangle
+    CLOSEST_UNKNOWN
   };
 
   TPoint<T> closestPoint(LINT faceNo, const TPoint<T> &point, int &closestpos) const;
@@ -1477,6 +1483,29 @@ template <class T> void TTriangles<T>::getCornerTris(std::vector<std::vector<LIN
   }
 }
 
+template <class T> void TTriangles<T>::getCornerNormals(std::vector<TPoint<T>> &normals)
+{
+  normals.clear();
+
+  std::vector<std::vector<LINT>> cornerTris;
+  getCornerTris(cornerTris);
+
+  assert(cornerTris.size() == coords.size());
+
+  for (int i = 0; i < int(cornerTris.size()); i++)
+  {
+    TPoint<T> normal;
+    for (int j = 0; j < int(cornerTris[i].size()); j++)
+    {
+      // faceNormal is normalised
+      TPoint<T> n = faceNormal(cornerTris[i][j]);
+      normal += n;
+    }
+    normal = +normal;
+    normals.push_back(normal);
+  }
+}
+
 template <class T> void TTriangles<T>::getCornersAround(std::vector<std::set<LINT>> &cornersAround)
 {
   assert(coords.size() > 0);
@@ -2207,6 +2236,16 @@ template <class T> TPoint<T> TTriangles<T>::closestPoint(LINT faceNo,
   // corners
   std::array<TPoint<T>,3> corners = threeCorners(faceNo);
 
+#if 1
+
+  TPoint<T> p = tcad::closestPointOnTriangle<T>(point,corners[0],corners[1],corners[2]); 
+
+  closestpos = CLOSEST_UNKNOWN;
+
+  return p;
+
+#else //!!! not working well
+
   // unit normal
   TPoint<T> normal = faceNormal(faceNo);
 
@@ -2285,6 +2324,8 @@ template <class T> TPoint<T> TTriangles<T>::closestPoint(LINT faceNo,
   closestpos = CLOSEST_INSIDE;
 
   return p;
+
+#endif
 }
 
 template <class T> bool TTriangles<T>::pointInsideFaceXY(LINT faceNo, const TPoint<T> &point, T tolerance) const
@@ -4514,7 +4555,7 @@ template <class T> bool triangulate(std::vector<TPoint<T>> &loop, std::vector<st
         tempcontour.insert(tempcontour.begin() + point + 1,(p1 + p2) * 0.5);
         tempcontour.insert(tempcontour.begin() + point,(p0 + p1) * 0.5);
 
-        // divide in two halves those tris who has one of the tow sides
+        // divide in two halves those tris who has one of the two sides
         divideTriSides<T>(triangles,p1,p2,tolerance);
         divideTriSides<T>(triangles,p0,p1,tolerance);
 

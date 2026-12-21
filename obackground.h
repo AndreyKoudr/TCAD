@@ -80,7 +80,7 @@ public:
   /** Convert back cell number into I,J,K (not normal integer!) position. */
   IPosition backCellIndexToPosition(const LINT index);
 
-  /** Find cell number, -1 in failure. */
+  /** Find background cell number, -1 in failure. */
   LINT findCell(TPoint<T> position);
 
   /** Number of cells. */

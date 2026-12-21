@@ -378,7 +378,7 @@ public:
   int level(const IPosition& position);
 
   /** Leaf does not have any children. */
-  bool isLeaf(const IPosition& ocentre);
+  inline bool isLeaf(const IPosition& ocentre);
 
   /** Get cell parent centre. Use subParentDirs to find Cell. */
   IPosition parentCentre(const IPosition& ocentre, const OCell<OCELL_DATA> &cell);
@@ -434,8 +434,11 @@ public:
   bool getSameSizeNeighbours(const IPosition& ocentre, std::array<IPosition,6>& centres, 
     std::array<OCell<OCELL_DATA> *,6> &cells);
 
-  /** Get max 26 neighbours of same size. */
+  /** Get max 26 neighbours of same size. Correct. */
   void getAllSameSizeNeighbours(const IPosition& ocentre, std::vector<IPosition>& centres);
+
+  /** Get max 8 cells of same cellevel around node. */
+  void getNodeCells(const IPosition& node, int celllevel, std::vector<IPosition>& centres);
 
   /** Get two layers of same size neighbours */
   void getAllSameSizeNeighboursTwoLayers(const IPosition& ocentre, std::vector<IPosition>& centres);
@@ -450,6 +453,16 @@ public:
   /** Get centres of smaller neighbours */
   void getFaceChildNeiCentres(const IPosition& ocentre, const int level, 
     std::array<std::array<IPosition,4>,6> &centres);
+
+  /** Find all leaves with value. */
+  void extractCells(const char value, OCELLS &cells);
+
+  /** Find all cell nodes. No checks on existence in octree! */
+  void extractCellNodes(const OCELLS &cells, ONODES &nodes);
+
+  ///** Get candidate tris from cell and its neighbours. */
+  //void getCandidateTris(const IPosition& ocentre, const OCell<OCELL_DATA> &cell,
+  //  std::vector<uint32_t> &list);
 
   //===== Find... ==============================================================
 
@@ -529,11 +542,11 @@ public:
     std::numeric_limits<OREAL>::max(),
     std::numeric_limits<OREAL>::max());
 
-  /** Add distance field vectors to nodes. */
-  void addDistanceFields(const std::vector<OVECTOR> &points, const OPOINTS &pointsInCells);
+  /** Add distance field vectors to nodes. Calculated for points from a point cloud. */
+  void addDistanceFieldsFromPoints(const std::vector<OVECTOR> &points, const OPOINTS &pointsInCells);
 
-  /** Calculate signed distnace at nodes. Signed distance is stored in node data.second.W value. */
-  void calcSignedDistance();
+  /** Calculate signed distance at nodes. Signed distance is stored in node data.second.W value. */
+  void calcSignedDistance(int inIndex, int outIndex, int rasterIndex = 3);
 
   /** Polygonise surface from distance field vectors in nodes. */
   void polygoniseDistanceFields(TTriangles<OREAL> &tris, OCELLS &rastercells);
@@ -549,6 +562,16 @@ public:
 
   /** Convert cells with specified data value for triangles for output */
   bool cellsToTriangles(const OCELLS &cells, const char value, TTriangles<OREAL>& tris);
+
+  /** Convert cells with specified data value for triangles and generate corresponding
+    integer coordinates for tri corners and cell centres. */
+  bool cellsToTriangles(const OCELLS &cells, const char value, TTriangles<OREAL>& tris, 
+    std::vector<IPosition>& cellcoords, std::vector<IPosition>& triintcoords, const OREAL tolerance);
+
+  /** Convert cells with specified data value for triangles and generate corresponding
+    integer coordinates. */
+  bool cellsToTriangles(const OCELLS &cells, const int plevel, const char value, TTriangles<OREAL>& tris, 
+    std::vector<IPosition>& intcoords, const OREAL tolerance);
 
   /** Convert all cells of specified level for triangles for output */
   bool cellsToTrianglesByLevel(const OCELLS &cells, const int level, TTriangles<OREAL>& tris);

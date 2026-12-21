@@ -54,6 +54,16 @@ namespace tcad {
 #define LIMIT_MIN(x,xmin) if (x < xmin) x = xmin
 #define LIMIT_MAX(x,xmax) if (x > xmax) x = xmax
 
+// instead of std::clamp()
+template <typename T> T clamp(T x, T xmin, T xmax)
+{
+  if (x < xmin) 
+    return xmin;
+  if (x > xmax) 
+    return xmax;
+  return x;
+}
+
 //===== Tolerances =============================================================
 
 // tolerance
