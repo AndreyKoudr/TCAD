@@ -466,6 +466,12 @@ public:
 
   //===== Find... ==============================================================
 
+  /** Does node exist? */
+  inline bool nodeExists(const IPosition& centre)
+  {
+    return (nodes_.find(centre) != nodes_.end());
+  }
+
   /** true if inside octree min/max. */
   bool insideBox(const OVECTOR &position);
 
